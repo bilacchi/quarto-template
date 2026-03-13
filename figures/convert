@@ -1,0 +1,34 @@
+#!/bin/bash
+
+# Enable nullglob to handle empty directories gracefully
+shopt -s nullglob
+
+# Use find to locate all .tex files
+find . -name "*.tex" | while read -r file; do
+    # Get the directory and the filename without extension
+    dir=$(dirname "$file")
+    base_name=$(basename "$file" .tex)
+    
+    echo "Processing $base_name in $dir..."
+    
+    # Move into the folder where the file lives
+    pushd "$dir" > /dev/null
+    
+    # 1. Compile with XeLaTeX
+    xelatex -interaction=batchmode "$base_name.tex"
+    
+    # 2. Convert PDF to PNG
+    if command -v magick &> /dev/null; then
+        magick -density 400 "${base_name}.pdf[0]" -alpha remove -background white "${base_name}.png"
+    else
+        convert -density 400 "${base_name}.pdf[0]" -alpha remove -background white "${base_name}.png"
+    fi
+    
+    # 3. Cleanup LaTeX "clutter" (leaving only the .tex and the new .png)
+    rm -f "$base_name.aux" "$base_name.log"
+    
+    # Return to the original directory
+    popd > /dev/null
+    
+    echo "Done: $dir/${base_name}.png"
+done

@@ -1,0 +1,145 @@
+---
+title: "Introduction to Quarto"
+author: "Cristiano Bilacchi"
+date: "Mar 2026"
+date-format: "MMMM YYYY"
+toc: true
+number-sections: true
+highlight: pygments
+crossref:
+  lst-title: "Stan Program"
+filters:
+   - include-code-files
+format:
+  html:
+    html-math-method: katex
+    theme:
+      - lux
+    standalone: true
+    embed-resources: true
+    code-overflow: wrap
+    linkcolor: "#B97C7C"
+  pdf:
+    keep-tex: true
+    fig-width: 4
+    fig-height: 4
+    code-overflow: wrap
+    monofontoptions:
+      - Scale=0.5
+knitr:
+  opts_chunk:
+    comment: ''
+    cache.lazy: FALSE
+  opts_knit:
+    global.par: TRUE
+format-links: false
+---
+
+# Introduction
+
+In this analysis, we explore the `versicolor` species from the famous Iris dataset. We will demonstrate the power of Quarto by mixing **R** and **Python** in a single document. 
+
+- **Python** will be used for data preprocessing with `scikit-learn` and visualization with `seaborn`.
+- **R** will be used for statistical modeling with `glmmTMB` and visualization with `ggplot2`.
+
+Putting everything together we can summarize the structure of the full
+Bayesian model with a
+[directed graph](https://betanalpha.github.io/assets/case_studies/probability_on_product_spaces.html#4_Directed_Graphical_Models)
+(@fig-model1) and implement the full Bayesian model in a `Stan` program.
+
+![A directed graphical model visually summarizes the narratively
+generative structure of our initial model.](
+figures/model/model1){width=50% #fig-model1}
+
+```{r}
+#| label: setup
+#| include: false
+library(reticulate)
+library(ggplot2)
+library(glmmTMB)
+# Configure reticulate to use the uv environment
+use_python("/Users/cbilacchi/Downloads/analysis/.venv/bin/python3", required = TRUE)
+```
+
+# Exploratory Data Analysis
+
+## Python Visualization
+First, let's look at the distribution of features using Python's `seaborn`.
+
+```{python}
+#| label: python-eda
+import seaborn as sns
+import matplotlib.pyplot as plt
+import pandas as pd
+
+# Load iris dataset
+iris = sns.load_dataset('iris')
+versicolor = iris[iris['species'] == 'versicolor']
+
+plt.figure(figsize=(8, 6))
+axs = sns.pairplot(versicolor, diag_kind='kde', plot_kws={'alpha': 0.6, 'color': '#B97C7C'})
+axs.fig.suptitle('Versicolor Feature Distribution (Python)', y=1.02)
+```
+
+## R Visualization
+Now, let's use `ggplot2` in R to visualize the relationship between Sepal Length and Width.
+
+```{r}
+#| label: r-eda
+# Access the 'versicolor' dataframe from the Python environment
+versicolor_r <- py$versicolor
+
+ggplot(versicolor_r, aes(x = sepal_length, y = sepal_width)) +
+  geom_point(color = "#B97C7C", size = 2, alpha = 0.7) +
+  geom_smooth(method = "lm", color = "#4A4E69") +
+  theme_minimal() +
+  labs(title = "Sepal Length vs Width in Versicolor (R)",
+       x = "Sepal Length",
+       y = "Sepal Width")
+```
+
+# Data Preprocessing with Scikit-Learn
+
+We use `scikit-learn` to scale the features of the versicolor dataset.
+
+```{python}
+#| label: python-prec
+#| tbl-cap: "Standardized Iris Versicolor Features"
+
+from sklearn.preprocessing import StandardScaler
+from IPython.display import display
+
+scaler = StandardScaler()
+features = ['sepal_length', 'sepal_width', 'petal_length', 'petal_width']
+versicolor_scaled = versicolor.copy()
+versicolor_scaled[features] = scaler.fit_transform(versicolor[features])
+
+# Using display() ensures Quarto catches the HTML version
+display(versicolor_scaled.head())
+```
+
+# Modeling with glmmTMB
+
+We fit a Generalized Linear Mixed Model (GLMM) using `glmmTMB` in R. Although this dataset doesn't strictly require a mixed model, we will treat 'Sepal.Width' as a random effect for demonstration.
+
+```{r}
+#| label: r-model
+# Scaled data from Python
+df_scaled <- py$versicolor_scaled
+
+# Fitting a simple GLMM
+model <- glmmTMB(sepal_length ~ petal_length + (1 | sepal_width), 
+                 data = df_scaled, 
+                 family = gaussian)
+
+summary(model)
+```
+
+# Conclusion
+
+This report successfully integrated R and Python for an end-to-end analysis. We leveraged the strengths of both ecosystems: Python's `scikit-learn` and `seaborn` for preprocessing and EDA, and R's `glmmTMB` and `ggplot2` for sophisticated modeling and plotting.
+
+## Model Visualization
+
+$$ \text{Sepal Length}_i \sim \mathcal{N}(\mu_i, \sigma^2) $$
+$$ \mu_i = \beta_0 + \beta_1 \text{Petal Length}_i + b_{j[i]} $$
